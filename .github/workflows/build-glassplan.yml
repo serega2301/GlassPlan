@@ -12,13 +12,42 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Download repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Unpack GlassPlan project
         run: |
           unzip -o GlassPlan_Android_Project.zip -d unpacked
           cp -a unpacked/GlassPlan/. .
+
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text(encoding="utf-8")
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              marker = "    buildFeatures { compose = true }"
+              if marker not in s:
+                  raise SystemExit("Could not find buildFeatures block in app/build.gradle.kts")
+              s = s.replace(marker, marker + '''
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          ''')
+          if "jvmTarget = \"17\"" not in s:
+              s += '''
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          '''
+          p.write_text(s, encoding="utf-8")
+          print("Java and Kotlin JVM targets set to 17")
+          PY
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
