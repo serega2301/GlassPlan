@@ -20,33 +20,34 @@ jobs:
           unzip -o GlassPlan_Android_Project.zip -d unpacked
           cp -a unpacked/GlassPlan/. .
 
-      - name: Align Java and Kotlin JVM targets
+      - name: Apply Kotlin and Java compatibility fix
         run: |
           python3 - <<'PY'
           from pathlib import Path
           p = Path("app/build.gradle.kts")
           s = p.read_text(encoding="utf-8")
-          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
-              marker = "    buildFeatures { compose = true }"
-              if marker not in s:
-                  raise SystemExit("Could not find buildFeatures block in app/build.gradle.kts")
-              s = s.replace(marker, marker + '''
+          marker = "    buildFeatures { compose = true }"
+          if marker in s and "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              s = s.replace(marker, marker + """
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
-              }
-          ''')
-          if "jvmTarget = \"17\"" not in s:
-              s += '''
-
+              }""")
+          if 'jvmTarget = "17"' not in s:
+              s += """
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
+              kotlinOptions { jvmTarget = "17" }
           }
-          '''
+          """
           p.write_text(s, encoding="utf-8")
-          print("Java and Kotlin JVM targets set to 17")
+
+          kt = Path("app/src/main/java/com/glassplan/app/MainActivity.kt")
+          code = kt.read_text(encoding="utf-8")
+          old = "    @Composable private fun GlassPlanScreen() {"
+          new = "    @OptIn(ExperimentalMaterial3Api::class)\n    @Composable private fun GlassPlanScreen() {"
+          if old in code and "@OptIn(ExperimentalMaterial3Api::class)" not in code:
+              code = code.replace(old, new)
+          kt.write_text(code, encoding="utf-8")
           PY
 
       - name: Set up Java 17
@@ -58,8 +59,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build debug APK with compiler diagnostics
+        run: gradle assembleDebug --info
 
       - name: Save APK
         uses: actions/upload-artifact@v4
