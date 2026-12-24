@@ -32,6 +32,14 @@ h1{font-size:27px;line-height:1.2;letter-spacing:-.6px;margin:0 0 6px}h2{font-si
 .btn.tiny{min-width:30px;padding:6px 8px;border-radius:8px}
 .btn.danger{color:#b42318;border-color:#f1c5c5;background:#fff}
 .debt-edit .rowmeta{margin:7px 0 12px;line-height:1.6}.debt-edit .formgrid{margin-top:10px}
+
+.debt-ident{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 7px}
+.debt-ident>span{display:flex;flex-direction:column;gap:3px;min-width:125px;padding:9px 12px;border:1px solid #dcd5f2;border-radius:10px;background:#f7f5fd}
+.debt-ident small{font-size:10px;letter-spacing:.7px;font-weight:800;color:#75649d}
+.debt-ident b{font-size:15px;line-height:1.3;color:#283451;font-weight:800}
+.debt-ident .debt-size{background:#eee9fb;border-color:#cfc2ef;min-width:180px}
+.debt-ident .debt-size b{font-size:17px;color:#55369d}
+.debt-formula{font-size:13px;font-weight:600;color:#59627a;margin:5px 0 12px}
 </style></head><body>
 <section id="loginScreen" class="login"><div class="loginbox"><div class="loginbrand">◇ Glass<span>Plan</span></div><h2>Вход в GlassPlan Online</h2><p class="muted">Войди под своей учётной записью.</p><form id="loginForm"><label for="email">Электронная почта</label><input id="email" type="email" autocomplete="username" required><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required><button class="btn primary" style="width:100%;margin-top:20px" type="submit">Войти</button></form><div id="loginMessage"></div></div></section>
 <div id="appScreen" class="layout hidden">
@@ -75,7 +83,7 @@ function renderTab(){if(!activeData)return;const {orders,opts,positions,debts}=a
 <label>Статус<select id="webDebtStatus"><option>Ожидает</option><option>В работе</option><option>Готов</option></select></label>
 <label class="checklabel"><input id="webDebtRework" type="checkbox"> Переделка</label>
 </div><button class="btn primary" id="webDebtAdd">＋ Добавить долг</button></div>
-${debts.length?debts.map(d=>{const pos=positions.find(p=>p.id===d.position_id),ord=orders.find(o=>o.id===pos?.order_id),opt=opts.find(o=>o.id===pos?.optimization_id);return `<div class="panel debt-edit"><div class="rowtitle">${d.quantity} пакетов · ${esc(d.missing_glass|| (d.rework?'Переделка':'Стекло не указано'))}</div><div class="rowmeta">Заказ: ${esc(ord?.order_number||'—')} · Оптимизация: ${esc(opt?.optimization_number||'—')} · Размер: ${pos?pos.width_mm+' × '+pos.height_mm:'—'} мм · Формула: ${esc(pos?.composition||'—')}</div><div class="formgrid">
+${debts.length?debts.map(d=>{const pos=positions.find(p=>p.id===d.position_id),ord=orders.find(o=>o.id===pos?.order_id),opt=opts.find(o=>o.id===pos?.optimization_id);return `<div class="panel debt-edit"><div class="rowtitle">${d.quantity} пакетов · ${esc(d.missing_glass|| (d.rework?'Переделка':'Стекло не указано'))}</div><div class="debt-ident"><span><small>ЗАКАЗ</small><b>${esc(ord?.order_number||'—')}</b></span><span><small>ОПТИМИЗАЦИЯ</small><b>${esc(opt?.optimization_number||'—')}</b></span><span class="debt-size"><small>РАЗМЕР И КОЛИЧЕСТВО</small><b>${pos?pos.width_mm+'*'+pos.height_mm:'—'} - ${d.quantity} шт.</b></span></div><div class="debt-formula">Формула: ${esc(pos?.composition||'—')}</div><div class="formgrid">
 <label>Количество<input type="number" min="0" value="${d.quantity}" data-dqty="${d.id}"></label>
 <label>Недостающее стекло<input type="text" value="${esc(d.missing_glass||'')}" data-dglass="${d.id}"></label>
 <label>Статус<select data-dstatus="${d.id}">${['Ожидает','В работе','Готов'].map(s=>`<option ${s===(d.status||'Ожидает')?'selected':''}>${s}</option>`).join('')}</select></label>
@@ -128,7 +136,7 @@ async function showAllDebts(){
  $('allDebts').innerHTML=rows.length?rows.map(d=>{
   const p=positionsMap.find(x=>x.id===d.position_id),o=ordersMap.find(x=>x.id===p?.order_id),op=optsMap.find(x=>x.id===p?.optimization_id),sh=shifts.find(x=>x.id===d.shift_id);
   return `<div class="panel debt-edit"><div class="rowtitle">${d.quantity} пакетов · ${esc(d.missing_glass|| (d.rework?'Переделка':'Стекло не указано'))}</div>
-  <div class="rowmeta">${esc(sh?.title||'Смена')} · Заказ: ${esc(o?.order_number||'—')} · Оптимизация: ${esc(op?.optimization_number||'—')} · Размер: ${p?p.width_mm+' × '+p.height_mm:'—'} мм · Формула: ${esc(p?.composition||'—')}</div>
+  <div class="rowmeta">${esc(sh?.title||'Смена')}</div><div class="debt-ident"><span><small>ЗАКАЗ</small><b>${esc(o?.order_number||'—')}</b></span><span><small>ОПТИМИЗАЦИЯ</small><b>${esc(op?.optimization_number||'—')}</b></span><span class="debt-size"><small>РАЗМЕР И КОЛИЧЕСТВО</small><b>${p?p.width_mm+'*'+p.height_mm:'—'} - ${d.quantity} шт.</b></span></div><div class="debt-formula">Формула: ${esc(p?.composition||'—')}</div>
   <div class="formgrid"><label>Недостающее стекло<input type="text" value="${esc(d.missing_glass||'')}" data-global-glass="${d.id}"></label>
   <label>Статус<select data-global-status="${d.id}">${['Ожидает','В работе','Готов'].map(s=>`<option ${s===(d.status||'Ожидает')?'selected':''}>${s}</option>`).join('')}</select></label>
   <label class="checklabel"><input type="checkbox" data-global-rework="${d.id}" ${d.rework?'checked':''}> Переделка</label></div>
