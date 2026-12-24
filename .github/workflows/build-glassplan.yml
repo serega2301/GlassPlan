@@ -18,7 +18,7 @@ jobs:
       - name: Unpack GlassPlan project
         run: |
           unzip -o GlassPlan_Android_Project.zip -d unpacked
-          cp -a unpacked/GlassPlan/. .
+          cp -a unpacked/. .
 
       - name: Apply Kotlin and Java compatibility fix
         run: |
