@@ -31,6 +31,7 @@ h1{font-size:27px;line-height:1.2;letter-spacing:-.6px;margin:0 0 6px}h2{font-si
 .unfinished-input{width:54px!important;min-width:54px;padding:7px 5px;border:1px solid var(--line);border-radius:8px;text-align:center;background:#fff;color:var(--ink)}
 .btn.tiny{min-width:30px;padding:6px 8px;border-radius:8px}
 .btn.danger{color:#b42318;border-color:#f1c5c5;background:#fff}
+.debt-edit .rowmeta{margin:7px 0 12px;line-height:1.6}.debt-edit .formgrid{margin-top:10px}
 </style></head><body>
 <section id="loginScreen" class="login"><div class="loginbox"><div class="loginbrand">◇ Glass<span>Plan</span></div><h2>Вход в GlassPlan Online</h2><p class="muted">Войди под своей учётной записью.</p><form id="loginForm"><label for="email">Электронная почта</label><input id="email" type="email" autocomplete="username" required><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required><button class="btn primary" style="width:100%;margin-top:20px" type="submit">Войти</button></form><div id="loginMessage"></div></div></section>
 <div id="appScreen" class="layout hidden">
@@ -74,12 +75,12 @@ function renderTab(){if(!activeData)return;const {orders,opts,positions,debts}=a
 <label>Статус<select id="webDebtStatus"><option>Ожидает</option><option>В работе</option><option>Готов</option></select></label>
 <label class="checklabel"><input id="webDebtRework" type="checkbox"> Переделка</label>
 </div><button class="btn primary" id="webDebtAdd">＋ Добавить долг</button></div>
-${debts.length?debts.map(d=>`<div class="panel debt-edit"><div class="rowtitle">${d.quantity} пакетов · ${esc(d.missing_glass||'Стекло не указано')}</div><div class="formgrid">
+${debts.length?debts.map(d=>{const pos=positions.find(p=>p.id===d.position_id),ord=orders.find(o=>o.id===pos?.order_id),opt=opts.find(o=>o.id===pos?.optimization_id);return `<div class="panel debt-edit"><div class="rowtitle">${d.quantity} пакетов · ${esc(d.missing_glass|| (d.rework?'Переделка':'Стекло не указано'))}</div><div class="rowmeta">Заказ: ${esc(ord?.order_number||'—')} · Оптимизация: ${esc(opt?.optimization_number||'—')} · Размер: ${pos?pos.width_mm+' × '+pos.height_mm:'—'} мм · Формула: ${esc(pos?.composition||'—')}</div><div class="formgrid">
 <label>Количество<input type="number" min="0" value="${d.quantity}" data-dqty="${d.id}"></label>
 <label>Недостающее стекло<input type="text" value="${esc(d.missing_glass||'')}" data-dglass="${d.id}"></label>
 <label>Статус<select data-dstatus="${d.id}">${['Ожидает','В работе','Готов'].map(s=>`<option ${s===(d.status||'Ожидает')?'selected':''}>${s}</option>`).join('')}</select></label>
 <label class="checklabel"><input type="checkbox" data-drework="${d.id}" ${d.rework?'checked':''}> Переделка</label>
-</div><div class="actions"><button class="btn" data-dsave="${d.id}">Сохранить</button><button class="btn danger" data-ddelete="${d.id}">Удалить</button></div></div>`).join(''):'<div class="panel empty">Долгов нет.</div>'}`}
+</div><div class="actions"><button class="btn" data-dsave="${d.id}">Сохранить</button><button class="btn danger" data-ddelete="${d.id}">Удалить</button></div></div>`}).join(''):'<div class="panel empty">Долгов нет.</div>'}`}
 $('detailContent').innerHTML=html;
 const addDebtBtn=$('webDebtAdd');
 if(addDebtBtn)addDebtBtn.onclick=async()=>{
@@ -105,9 +106,47 @@ document.querySelectorAll('[data-ddelete]').forEach(btn=>btn.onclick=async()=>{
 });
 document.querySelectorAll('[data-unfinish-minus]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.unfinishMinus,input=document.querySelector(`[data-unfinish="${id}"]`);input.value=Math.max(0,(Number(input.value)||0)-1)});
 document.querySelectorAll('[data-unfinish-plus]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.unfinishPlus,input=document.querySelector(`[data-unfinish="${id}"]`),p=positions.find(x=>x.id===id);input.value=Math.min(Number(p?.quantity||0),(Number(input.value)||0)+1)});
-document.querySelectorAll('[data-unfinish-save]').forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.unfinishSave,p=positions.find(x=>x.id===id),input=document.querySelector(`[data-unfinish="${id}"]`);const value=Math.max(0,Math.min(Number(p?.quantity||0),Number(input.value)||0));btn.disabled=true;const {error}=await sb.from('positions').update({unfinished:value}).eq('id',id);btn.disabled=false;if(error){showMsg('Не удалось сохранить количество невыполненных пакетов: '+esc(error.message),'error');return}p.unfinished=value;renderTab();showMsg('Количество невыполненных пакетов сохранено.','success')});
+document.querySelectorAll('[data-unfinish-save]').forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.unfinishSave,p=positions.find(x=>x.id===id),input=document.querySelector(`[data-unfinish="${id}"]`);const value=Math.max(0,Math.min(Number(p?.quantity||0),Number(input.value)||0));btn.disabled=true;const {error}=await sb.from('positions').update({unfinished:value}).eq('id',id);btn.disabled=false;if(error){showMsg('Не удалось сохранить количество невыполненных пакетов: '+esc(error.message),'error');return}p.unfinished=value;
+ const marker='position-unfinished:'+id;
+ const {data:existingDebt,error:findDebtError}=await sb.from('debts').select('id').eq('shift_id',activeShift.id).eq('position_id',id).eq('note',marker).limit(1);
+ if(findDebtError){showMsg('Не удалось проверить долг: '+esc(findDebtError.message),'error');return}
+ if(value>0){
+  if(existingDebt&&existingDebt.length){const {error:debtError}=await sb.from('debts').update({quantity:value,status:'Ожидает'}).eq('id',existingDebt[0].id);if(debtError){showMsg('Не удалось обновить долг: '+esc(debtError.message),'error');return}}
+  else {const {error:debtError}=await sb.from('debts').insert({shift_id:activeShift.id,position_id:id,quantity:value,missing_glass:'',rework:false,status:'Ожидает',note:marker});if(debtError){showMsg('Не удалось создать долг: '+esc(debtError.message),'error');return}}
+ } else if(existingDebt&&existingDebt.length){const {error:debtError}=await sb.from('debts').update({quantity:0,status:'Готов'}).eq('id',existingDebt[0].id);if(debtError){showMsg('Не удалось закрыть долг: '+esc(debtError.message),'error');return}}
+ const returnTab=activeTab;await openShift(activeShift.id);activeTab=returnTab;document.querySelectorAll('.module').forEach(x=>x.classList.toggle('active',x.dataset.tab===activeTab));renderTab();showMsg(value>0?'Количество невыполненных пакетов сохранено, долг добавлен/обновлён.':'Позиция отмечена как выполненная, долг закрыт.','success')});
 document.querySelectorAll('[data-order]').forEach(sel=>sel.onchange=async()=>{sel.disabled=true;const {error}=await sb.from('orders').update({status:sel.value}).eq('id',sel.dataset.order);sel.disabled=false;if(error)showMsg('Не удалось сохранить статус: '+esc(error.message),'error');else{activeData.orders.find(o=>o.id===sel.dataset.order).status=sel.value;renderTab();showMsg('Статус заказа сохранён.','success')}});document.querySelectorAll('[data-opt]').forEach(sel=>sel.onchange=async()=>{sel.disabled=true;const {error}=await sb.from('optimizations').update({status:sel.value}).eq('id',sel.dataset.opt);sel.disabled=false;if(error)showMsg('Не удалось сохранить статус: '+esc(error.message),'error');else{activeData.opts.find(o=>o.id===sel.dataset.opt).status=sel.value;renderTab();showMsg('Статус оптимизации сохранён.','success')}})}
-async function showAllDebts(){const {data,error}=await sb.from('debts').select('id,shift_id,quantity,status,missing_glass,rework').order('created_at',{ascending:false});if(error){showMsg('Ошибка загрузки долгов: '+esc(error.message),'error');return}const rows=data||[];$('allDebts').innerHTML=rows.length?rows.map(d=>{const sh=shifts.find(x=>x.id===d.shift_id);return `<div class="panel listrow"><div><div class="rowtitle">${d.quantity} пакетов · ${esc(d.missing_glass||'Стекло не указано')}</div><div class="rowmeta">${esc(sh?.title||'Смена')} ${d.rework?'· Переделка':''}</div></div><span class="status ${statusClass(d.status)}">${esc(d.status||'Ожидает')}</span><button class="btn danger" data-global-debt-delete="${d.id}">Удалить</button></div>`}).join(''):'<div class="panel empty">Долгов нет.</div>';document.querySelectorAll('[data-global-debt-delete]').forEach(btn=>btn.onclick=async()=>{if(!confirm('Удалить эту запись долга?'))return;btn.disabled=true;const {error}=await sb.from('debts').delete().eq('id',btn.dataset.globalDebtDelete);if(error){showMsg('Не удалось удалить долг: '+esc(error.message),'error');btn.disabled=false;return}await showAllDebts();showMsg('Долг удалён.','success')});showView('debtsView')}
+async function showAllDebts(){
+ const [dr,pr,orr,optr]=await Promise.all([
+  sb.from('debts').select('id,shift_id,position_id,quantity,status,missing_glass,rework').order('created_at',{ascending:false}),
+  sb.from('positions').select('id,order_id,optimization_id,width_mm,height_mm,composition'),
+  sb.from('orders').select('id,order_number'),
+  sb.from('optimizations').select('id,optimization_number')
+ ]);
+ const err=[dr,pr,orr,optr].find(x=>x.error);if(err){showMsg('Ошибка загрузки долгов: '+esc(err.error.message),'error');return}
+ const rows=dr.data||[],positionsMap=pr.data||[],ordersMap=orr.data||[],optsMap=optr.data||[];
+ $('allDebts').innerHTML=rows.length?rows.map(d=>{
+  const p=positionsMap.find(x=>x.id===d.position_id),o=ordersMap.find(x=>x.id===p?.order_id),op=optsMap.find(x=>x.id===p?.optimization_id),sh=shifts.find(x=>x.id===d.shift_id);
+  return `<div class="panel debt-edit"><div class="rowtitle">${d.quantity} пакетов · ${esc(d.missing_glass|| (d.rework?'Переделка':'Стекло не указано'))}</div>
+  <div class="rowmeta">${esc(sh?.title||'Смена')} · Заказ: ${esc(o?.order_number||'—')} · Оптимизация: ${esc(op?.optimization_number||'—')} · Размер: ${p?p.width_mm+' × '+p.height_mm:'—'} мм · Формула: ${esc(p?.composition||'—')}</div>
+  <div class="formgrid"><label>Недостающее стекло<input type="text" value="${esc(d.missing_glass||'')}" data-global-glass="${d.id}"></label>
+  <label>Статус<select data-global-status="${d.id}">${['Ожидает','В работе','Готов'].map(s=>`<option ${s===(d.status||'Ожидает')?'selected':''}>${s}</option>`).join('')}</select></label>
+  <label class="checklabel"><input type="checkbox" data-global-rework="${d.id}" ${d.rework?'checked':''}> Переделка</label></div>
+  <div class="actions"><button class="btn" data-global-save="${d.id}">Сохранить</button><button class="btn danger" data-global-debt-delete="${d.id}">Удалить</button></div></div>`
+ }).join(''):'<div class="panel empty">Долгов нет.</div>';
+ document.querySelectorAll('[data-global-save]').forEach(btn=>btn.onclick=async()=>{
+  const id=btn.dataset.globalSave,payload={missing_glass:document.querySelector(`[data-global-glass="${id}"]`).value.trim(),status:document.querySelector(`[data-global-status="${id}"]`).value,rework:document.querySelector(`[data-global-rework="${id}"]`).checked};
+  const {error}=await sb.from('debts').update(payload).eq('id',id);if(error){showMsg('Не удалось сохранить долг: '+esc(error.message),'error');return}
+  showMsg('Долг обновлён.','success');await showAllDebts();
+ });
+ document.querySelectorAll('[data-global-debt-delete]').forEach(btn=>btn.onclick=async()=>{
+  if(!confirm('Удалить эту запись долга?'))return;
+  const {error}=await sb.from('debts').delete().eq('id',btn.dataset.globalDebtDelete);
+  if(error){showMsg('Не удалось удалить долг: '+esc(error.message),'error');return}
+  showMsg('Долг удалён.','success');await showAllDebts();
+ });
+ showView('debtsView');
+}
 function exportCsv(){if(!activeData)return;const rows=[['Заказ','Оптимизация','Ширина','Высота','Состав','Количество','Не сделано']];activeData.positions.forEach(p=>rows.push([activeData.orders.find(o=>o.id===p.order_id)?.order_number||'',activeData.opts.find(o=>o.id===p.optimization_id)?.optimization_number||'',p.width_mm,p.height_mm,p.composition,p.quantity,p.unfinished]));const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='GlassPlan_'+(activeShift?.title||'shift').replace(/[^\wа-яА-Я-]/g,'_')+'.csv';a.click();URL.revokeObjectURL(a.href)}
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('loginMessage').textContent='Вход…';const {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){$('loginMessage').innerHTML='<div class="message error">'+esc(error.message)+'</div>';return}showApp(data.user);await loadShifts()};
 $('logoutBtn').onclick=async()=>{await sb.auth.signOut();$('appScreen').classList.add('hidden');$('loginScreen').classList.remove('hidden')};
